@@ -70,6 +70,10 @@ function doStroke(id, cells){
 cv.addEventListener('pointerdown', e=>{
   if (!G || FILM) return; e.preventDefault(); initAudio();
   try { cv.setPointerCapture(e.pointerId); } catch(_){}
+  // A primary pointerdown means the browser sees no other finger down. Any pointer still in `ptrs` is a ghost
+  // (iOS can drop a pointerup/cancel when the app is backgrounded or a system swipe interrupts); left alone it
+  // turns every later one-finger drag into a pinch, and nothing can be drawn.
+  if (e.isPrimary && ptrs.size){ ptrs.clear(); gesture=null; }
   const [x,y]=local(e); ptrs.set(e.pointerId,{x,y,sx:x,sy:y});
   dbg={x, y, cell:cellAt(x,y)}; requestRender();
   if (ptrs.size===2){ if (gesture && gesture.type==='build') showToolHint();
@@ -139,3 +143,8 @@ function inputFrame(dt){
   const c=cellAt(b.x,b.y); if (c>=0 && c!==b.last){ extendBuild(c); previewInfo(); }
   requestRender();
 }
+
+// Losing focus or going to the background ends every touch: the matching pointerup may never arrive.
+function dropPointers(){ if (ptrs.size||gesture){ ptrs.clear(); if (gesture && gesture.type!=='select') gesture=null; requestRender(); } }
+document.addEventListener('visibilitychange', ()=>{ if (document.hidden) dropPointers(); });
+window.addEventListener('pagehide', dropPointers); window.addEventListener('blur', dropPointers);
