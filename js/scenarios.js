@@ -195,8 +195,9 @@ const SCENARIOS = [
     start:'1700-04-01', C:44, R:72, money:60000, seed:71,
     land:0.2, lake:{cx:24, cy:41, rx:11, ry:14, bottom:-4.0, vary:0.6, lobes:[[16,28,7,8],[30,58,7,7]]}, ring:true, river:true, flip:[1,1],
     soilBias:0.15, tools:['look','dike','canal','road','mill','steam','electric','sluice','lock','farm','house','remove'],
-    goals:{}, par:0, sandbox:true,
+    goals:{}, par:0, sandbox:true, peil:1, subs:0.5,
     storms:[{date:'1701-01-20', dur:30, surge:1.8},{date:'1702-02-05', dur:36, surge:2.4},{date:'1703-01-12', dur:40, surge:2.9}],
-    sign:'', intro:'Sandbox. No goals, a big lake and three winter storms. Build what you like.', steps:[], letters:[]}
+    sign:'', intro:'Sandbox. No goals, a big lake and three winter storms. Build what you like. Drained peat sinks, so the water level (peil) of your pumps needs minding.', steps:[],
+    letters:[{k:'peil1', when:g=>g.pumps.length>0, text:'Your pump holds the basin at a water level, its peil. Tap the pump and use Peil − / Peil +. Farms grow best 0.5 to 1.2 m above that level: too wet and they fail, too dry and the land sinks. Drained land sinks slowly, so the peil has to follow it down.'}]}
 ];
 

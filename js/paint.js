@@ -57,12 +57,13 @@ function paintLand(){
 
 // Water: a signed distance to the shore per cell (positive in water), interpolated per pixel. Its zero line is the
 // shore, so shores come out as curves, and the waterlijnen are its contour lines at fixed distances.
+const DEPTH_RANGE=4.5;   // metres of water the shading spans
 function paintWater(){
   const g=G, {C,R,N}=g, K=MAPK, W=C*K, H=R*K;
   if (!wImg || wImg.width!==W || wImg.height!==H){ wImg=waterCx.createImageData(W,H); sdf=new Float32Array(N); shade=new Float32Array(N); }
   for (let i=0;i<N;i++){ const d=g.depth[i], k=g.kind[i], lvl=g.canal[i], inBank = lvl>0 && d<=lvl+0.03;
     wet[i] = (k>0 || (d>0.03 && !inBank && g.dike[i]===0)) && !(g.dike[i]>0) ? 1 : 0;
-    shade[i] = k===2 ? 2 : clamp((k===1?1.6:d)/2.6,0,1); }
+    shade[i] = k===2 ? 2 : k===1 ? 0.8 : clamp(d/DEPTH_RANGE,0,1); }   // 0..1 over 0..DEPTH_RANGE metres, so a 4 m hole looks different from a 2 m one
   // two-pass chamfer distances on the cell grid: to the nearest dry cell (inside) and to the nearest wet cell (outside)
   const din=sdf, dout=shade.__out || (shade.__out=new Float32Array(N));
   for (let i=0;i<N;i++){ din[i]=wet[i]?1e6:0; dout[i]=wet[i]?0:1e6; }
@@ -88,7 +89,8 @@ function paintWater(){
         const sa=shade[a], sb=shade[b], sc=shade[c2], sd=shade[d], sea=(sa>1.5||sb>1.5||sc>1.5||sd>1.5);
         const dn=((Math.min(sa,1)*(1-fx)+Math.min(sb,1)*fx)*(1-fy)+(Math.min(sc,1)*(1-fx)+Math.min(sd,1)*fx)*fy);
         let col = sea ? mix(PAL.sea, PAL.seaDeep, dn) : mix(PAL.shallow, PAL.deep, dn), al=0;
-        if (f<L1) al=0.85; else if (Math.abs(f-L2)<w2) al=0.45; else if (Math.abs(f-L3)<w2) al=0.3; else if (Math.abs(f-L4)<w2) al=0.18; else if (py%hatch===0) al=0.12;
+        const dm=dn*DEPTH_RANGE, isoD=!sea && dm>0.4 && Math.abs(dm-Math.round(dm))<0.045;   // a depth line at every whole metre
+        if (f<L1) al=0.85; else if (Math.abs(f-L2)<w2) al=0.45; else if (Math.abs(f-L3)<w2) al=0.3; else if (Math.abs(f-L4)<w2) al=0.18; else if (isoD) al=0.3; else if (py%hatch===0) al=0.12;
         if (al) col=mix(col,PAL.ink,al);
         const sun=(px/W + (1-py/H))*0.5; col = sun>0.55 ? mix(col,[226,190,130],(sun-0.55)*0.3) : mix(col,[70,72,100],(0.55-sun)*0.1);   // warm top right, cool bottom left
         const p=(py*W+px)*4; o[p]=col[0]; o[p+1]=col[1]; o[p+2]=col[2]; o[p+3]=255; } } }
@@ -164,6 +166,23 @@ function drawCanals(x0,y0,x1,y1,X,Y,cs){
   ctx.strokeStyle='#5f8f9a'; ctx.lineWidth=Math.max(1.2,cs*0.24); ctx.stroke(water);
   if (cs>=14){ ctx.strokeStyle='rgba(240,248,240,.35)'; ctx.lineWidth=1; ctx.setLineDash([cs*.18,cs*.32]); ctx.stroke(water); ctx.setLineDash([]); }
   ctx.lineCap='butt';
+  // parallel canals that touch: every 2x2 block of canal cells is drawn as one wide channel (ink edge, clay bed, water), covering the rungs between the two lines
+  const wide=[]; for (let y=y0;y<y1-1;y++) for (let x=x0;x<x1-1;x++){ const i=y*C+x; if (x<C-1 && has(i) && has(i+1) && has(i+C) && has(i+C+1)) wide.push(i); }
+  if (wide.length){
+    const hi=Math.max(1.2,cs*.23), box=(i,inset,col)=>{ const x=i%C, y=(i/C)|0; ctx.fillStyle=col; const a=X(x+.5)-hi+inset, b=Y(y+.5)-hi+inset, w=cs+2*hi-2*inset; ctx.fillRect(a,b,w,w); };
+    for (const i of wide) box(i,0,INK);
+    for (const i of wide) box(i,Math.max(.8,cs*.07),'#8f7650');
+    for (const i of wide){ const k=st(i); if (k>1) continue; box(i,Math.max(1.6,cs*.2), k===0?'#8fb4b8':'#5f8f9a'); }
+    // a thin canal that runs into the wide channel: the channel's ink edge must not close it off, so redraw its last stretch over the edge and into the water
+    const inW=new Set(); for (const i of wide){ inW.add(i); inW.add(i+1); inW.add(i+C); inW.add(i+C+1); }
+    ctx.lineCap='butt';
+    for (const j of inW){ const x=j%C, y=(j/C)|0;
+      for (const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ const nx=x+dx, ny=y+dy; if (nx<x0||ny<y0||nx>=x1||ny>=y1) continue; const i=ny*C+nx; if (!has(i) || inW.has(i)) continue;
+        const cx=X(nx+.5), cy=Y(ny+.5), ex=cx-dx*cs*.5, ey=cy-dy*cs*.5, jx=X(x+.5), jy=Y(y+.5), k=st(i);
+        const seg=(col,w,tx,ty)=>{ ctx.strokeStyle=col; ctx.lineWidth=w; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(tx,ty); ctx.stroke(); };
+        seg(INK,Math.max(2.4,cs*0.46),ex-dx*hi,ey-dy*hi); seg('#8f7650',Math.max(1.4,cs*0.32),ex-dx*hi,ey-dy*hi);
+        if (k<2){ seg(k===0?'#8fb4b8':'#5f8f9a',Math.max(1.2,cs*0.24),jx,jy); } else { seg('#8f7650',Math.max(1.4,cs*0.32),jx,jy); } } }
+  }
 }
 
 /* ----- buildings, inked with one fill ----- */

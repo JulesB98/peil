@@ -22,8 +22,22 @@ function startBuild(x, y, touch){
   if (c>=0) extendBuild(c);
   previewInfo();
 }
+// Canals drawn alongside an existing canal with one cell between them snap into that gap, so the two touch and draw as one wide (2-cell) channel.
+// Only when the existing canal itself runs along the same line (a neighbour of the far cell is canal too), so a canal crossing or ending at another is left alone.
+function snapCanal(c){
+  const g=G, C=g.C, R=g.R, x=c%C, y=(c/C)|0, has=(j)=>j>=0 && j<g.N && g.canal[j]>0 && g.kind[j]===0;
+  if (has(c) || has(c-1) || has(c+1) || has(c-C) || has(c+C)) return c;
+  const cand=[];
+  for (const d of [1,-1]){
+    if (x+2*d>=0 && x+2*d<C && has(c+2*d) && (has(c+2*d-C) || has(c+2*d+C))) cand.push(c+d);
+    if (y+2*d>=0 && y+2*d<R && has(c+2*d*C) && (has(c+2*d*C-1) || has(c+2*d*C+1))) cand.push(c+d*C);
+  }
+  if (cand.length!==1) return c;
+  return toolAt('canal', cand[0], false).ok ? cand[0] : c;
+}
 function extendBuild(c){
-  const b=gesture; if (c<0 || c===b.last) return;
+  const b=gesture; if (c>=0 && tool==='canal') c=snapCanal(c);
+  if (c<0 || c===b.last) return;
   if (TOOL[tool].paint){ for (const cc of (b.last>=0 ? lineCells(b.last,c) : [c])) if (!b.set.has(cc)){ b.set.add(cc); b.cells.push(cc); } }
   else { b.cells=[c]; }
   b.last=c;

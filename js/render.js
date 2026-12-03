@@ -7,7 +7,7 @@
 const cv=$('cv'), ctx=cv.getContext('2d'), stageEl=$('stage');
 const off=document.createElement('canvas'), octx=off.getContext('2d');
 let selSet=null, hoverCell=-1;   // hoverCell: the cell under the mouse (desktop mode)   // cells of the dike / canal stretch shown in the info card
-let img=null, wet=null, view={cs:10, ox:0, oy:0, fit:10}, viewMode=0, selected=-1, dpr=1, cw=0, ch=0;
+let img=null, wet=null, view={cs:10, ox:0, oy:0, fit:10}, viewMode=0, peilView=0, selected=-1, dpr=1, cw=0, ch=0;
 let baseDirty=true, frameDirty=true, lastRender=0;
 const pops=[], floaters=[], sprites=[];
 let dbg=null;                                  // last touch, for the debug overlay
@@ -49,7 +49,7 @@ function zoomAt(mx,my,f){ if (G) G.flags.zoomed=1;const ns=clamp(view.cs*f, minC
 const COL = {
   shallow:[168,204,208], deep:[52,98,128], sea:[60,100,128], seaDeep:[42,74,100], boezem:[84,128,156],
   mud:[178,158,120], reed:[150,168,110], meadow:[188,204,136], land:[216,211,189], landHi:[236,232,214],
-  dikeLo:[170,178,130], dikeHi:[124,138,92], high:[226,214,178], low:[80,120,160], peak:[120,100,74]
+  dikeLo:[170,178,130], dikeHi:[124,138,92], high:[226,214,178], low:[80,120,160], peak:[120,100,74], rood:[163,58,36]
 };
 const WINTER=[.24,.2,.08,0,0,0,0,0,0,0,.08,.2], AUTUMN=[0,0,0,0,0,0,0,0,.07,.13,.1,.03];
 function mix(a,b,t){ return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; }
@@ -139,6 +139,15 @@ function render(now){
       if (lab){ ctx.fillStyle = dark>0.45 ? '#f4ecd8' : INK; ctx.fillText(txt,cx,cy+.5); } }
     ctx.textAlign='start'; ctx.textBaseline='alphabetic'; }
   drawRoads(x0,y0,x1,y1,X,Y,cs);
+  // Peil view: reclaimed land tinted by how far it sits above the water level it is kept at. Shape as well as colour: ▼ too wet, ▲ too dry, plain green = right
+  const pv = g.sc.peil && viewMode===0 && (peilView || (selected>=0 && g.struct[selected]>=1 && g.struct[selected]<=3));   // also on while a pump is selected
+  syncLegend(pv);
+  if (pv){
+    const glyph=cs>=14; ctx.lineWidth=1.2;
+    for (let y=y0;y<y1;y++) for (let x=x0;x<x1;x++){ const i=y*C+x; if (!g.polder[i] || g.dike[i]>0 || g.canal[i] || g.kind[i]!==0 || g.struct[i]===S.TOWN) continue;
+      if (g.region[i]<0 || g.rLvl[g.region[i]]<-1e8) continue; const gap=peilGap(i), k = gap<0.5 ? 0 : gap>1.2 ? 2 : 1;
+      ctx.fillStyle = k===0 ? 'rgba(36,86,130,.42)' : k===2 ? 'rgba(190,140,40,.42)' : 'rgba(86,130,48,.30)'; ctx.fillRect(X(x),Y(y),cs+.5,cs+.5);
+      if (glyph && k!==1){ const mx=X(x+.5), my=Y(y+.5), r=cs*.22, sgn=k===0?1:-1; ctx.fillStyle=k===0?'#1c4468':'#7a5410'; ctx.beginPath(); ctx.moveTo(mx-r,my-sgn*r*.7); ctx.lineTo(mx+r,my-sgn*r*.7); ctx.lineTo(mx,my+sgn*r*.9); ctx.closePath(); ctx.fill(); } } }
   if (viewMode===0) drawCows(x0,y0,x1,y1,X,Y,cs);
   // pump arrows sit between the dike and the building graphic (dike → arrow → building); colour and dash say what the pump is doing
   for (const p of g.pumps){ const a=g.pin[p], b=g.pout[p]; if (a<0||b<0) continue;
@@ -208,7 +217,9 @@ function render(now){
     ctx.stroke();
   }
   // selection
-  if (selected>=0){ const x=selected%C, y=(selected/C)|0; ctx.strokeStyle='#fff'; ctx.lineWidth=3; ctx.strokeRect(X(x)-.5,Y(y)-.5,cs+1,cs+1); ctx.strokeStyle='#22303a'; ctx.lineWidth=1.5; ctx.strokeRect(X(x)-.5,Y(y)-.5,cs+1,cs+1); }
+  if (selected>=0){ const x=selected%C, y=(selected/C)|0;
+    { const r=Math.max(cs*0.95,13), cx=X(x)+cs/2, cy=Y(y)+cs/2, rc='rgb('+COL.rood.join(',')+')'; ctx.beginPath(); ctx.arc(cx,cy,r,0,6.2832); ctx.strokeStyle='#fff'; ctx.lineWidth=5.5; ctx.stroke(); ctx.strokeStyle=rc; ctx.lineWidth=2.5; ctx.stroke(); }   // a ring you can find at any zoom, in the accent red
+    ctx.strokeStyle='#fff'; ctx.lineWidth=3; ctx.strokeRect(X(x)-.5,Y(y)-.5,cs+1,cs+1); ctx.strokeStyle='#22303a'; ctx.lineWidth=1.5; ctx.strokeRect(X(x)-.5,Y(y)-.5,cs+1,cs+1); }
   ctx.strokeStyle='rgba(38,38,31,.6)'; ctx.lineWidth=1; ctx.strokeRect(X(0)-.5,Y(0)-.5,C*cs+1,R*cs+1);
   // sky and weather
   if (viewMode===0) drawSky(cs);
@@ -277,8 +288,8 @@ function drawGauge(){
   if (gaugeOpen){
     const y0=10, H=176, Y=v=>y0+(top-clamp(v,bot,top))/range*H, dm=H/(range/tooth), bx=6, bw=20;
     const marks=[]; if (storms) marks.push(['sea',sea,'#24485a']); marks.push(['boezem',bz,'#245666']); if (lake!=null) marks.push(['lake',lake,'#a33a24']);
-    W=86; Hh=H+18+marks.length*14;
-    s+=`<rect x="0.5" y="0.5" width="85" height="${Hh-2}" rx="3" fill="rgba(244,236,216,.94)" stroke="${INKC}"/>`;
+    const sb=subsTrend(); W=sb?112:86; Hh=H+18+marks.length*14+(sb?28:0);
+    s+=`<rect x="0.5" y="0.5" width="${W-1}" height="${Hh-2}" rx="3" fill="rgba(244,236,216,.94)" stroke="${INKC}"/>`;
     s+=`<rect x="${bx}" y="${y0}" width="${bw}" height="${H}" fill="#fbf7ec" stroke="${INKC}" stroke-width="1"/><rect x="${bx}" y="${y0}" width="4" height="${H}" fill="${INKC}"/>`;
     for (let k=0; k<Math.round(range/tooth); k++){ const v=top-k*tooth, whole=Math.abs(v*2-Math.round(v*2))<1e-6; if (k%2===0) s+=`<rect x="${bx}" y="${Y(v).toFixed(1)}" width="${whole?bw:bw*0.62}" height="${(dm*0.5).toFixed(2)}" fill="${INKC}"/>`; }
     const step = range<=3 ? 0.5 : range<=6 ? 1 : 2, labels=[]; for (let v=Math.ceil(bot/step)*step; v<=top+1e-6; v+=step) labels.push(+v.toFixed(2)); if (!labels.includes(0)) labels.push(0);
@@ -291,14 +302,16 @@ function drawGauge(){
     let ly=y0+H+2;
     for (const [label,v,col] of marks){ ly+=13; s+= (label==='boezem' ? `<path d="M${bx+8} ${ly-6.5} l-5 -4 v8 z" fill="${col}"/>` : label==='lake' ? `<rect x="${bx}" y="${ly-8}" width="10" height="3.2" fill="${col}"/>` : `<path d="${wave(bx,bx+10,ly-6.5)}" fill="none" stroke="${col}" stroke-width="1.8"/>`)
       + `<text data-g="${label==='sea'?'storm':label==='boezem'?'boezem':'lakebed'}" class="gt" x="${bx+14}" y="${ly-3}" font-size="11" fill="${col}" ${AL}>${label} ${(v<0?'−':'+')+Math.abs(v).toFixed(2)}</text>`; }
+    if (sb){ ly+=14; s+=`<path d="M${bx} ${ly-9} h10 l-5 8 z" fill="#7a5410"/><text x="${bx+14}" y="${ly-3}" font-size="11" fill="#7a5410" ${AL}>land −${sb.cm.toFixed(sb.cm<10?1:0)} cm/mo</text>`; ly+=14; s+=`<text x="${bx+14}" y="${ly-3}" font-size="11" fill="#7a5410" ${AL}>peil −0.25 m / ${sb.every} d</text>`; }
   } else {
     const y0=6, H=118, Y=v=>y0+(top-clamp(v,bot,top))/range*H, bx=8, bw=12; W=30; Hh=150;
     s+=`<rect x="0.5" y="0.5" width="29" height="149" rx="3" fill="rgba(244,236,216,.94)" stroke="${INKC}"/>`;
     s+=`<rect x="${bx}" y="${y0}" width="${bw}" height="${H}" fill="#fbf7ec" stroke="${INKC}" stroke-width=".8"/><rect x="${bx}" y="${y0}" width="2.5" height="${H}" fill="${INKC}"/>`;
     for (let k=0; k<=Math.round(range/tooth); k+=2){ const v=top-k*tooth, whole=Math.abs(v*2-Math.round(v*2))<1e-6; s+=`<rect x="${bx}" y="${Y(v).toFixed(1)}" width="${whole?bw:bw*0.6}" height="${(H/(range/tooth)/2).toFixed(2)}" fill="${INKC}"/>`; }
     if (storms){ if (g.m) s+=`<rect x="${bx-2}" y="${Y(g.m.seaMin)-1.4}" width="${bw+5}" height="2.8" fill="#4a6326"/>`; s+=`<path d="${wave(bx-3,bx+bw+3,Y(sea))}" fill="none" stroke="#24485a" stroke-width="1.8"/>`; }
-    { const yy=Y(bz); s+=`<path d="M${bx-.5} ${yy} l-6 -4.5 v9 z" fill="#245666" stroke="${INKC}" stroke-width=".6"/>`; }
-    if (lake!=null){ const yy=Y(lake); s+=`<rect x="${bx-2}" y="${yy-1.6}" width="${bw+5}" height="3.2" fill="#a33a24"/><text x="15.5" y="144" text-anchor="middle" font-size="12" fill="#a33a24" ${AL}>${(lake<0?'−':'+')+Math.abs(lake).toFixed(1)}</text>`; }
+    { const yy=Y(bz); s+=`<path d="M${bx-.5} ${yy} l-6 -4.5 v9 z" fill="#245666" stroke="${INKC}" stroke-width=".6"/><text x="15.5" y="${lake!=null?135:146}" text-anchor="middle" font-size="11" fill="#245666" ${AL}>${(bz<0?'−':'+')+Math.abs(bz).toFixed(1)}</text>`; }
+    if (subsTrend()) s+=`<path d="M${bx+bw+4} ${y0+H-14} h8 l-4 7 z" fill="#7a5410" stroke="#f4ecd8" stroke-width=".8"/>`;
+    if (lake!=null){ const yy=Y(lake); s+=`<rect x="${bx-2}" y="${yy-1.6}" width="${bw+5}" height="3.2" fill="#a33a24"/><text x="15.5" y="147" text-anchor="middle" font-size="11" fill="#a33a24" ${AL}>${(lake<0?'−':'+')+Math.abs(lake).toFixed(1)}</text>`; }
   }
   el.setAttribute('viewBox', `0 0 ${W} ${Hh}`); el.style.width=W+'px'; el.style.height=Hh+'px'; if (el._s!==s && !glossBusy()){ el._s=s; el.innerHTML=s; }
   $('gaugeBtn').setAttribute('aria-label', 'Water levels: '+(storms?'sea '+sea.toFixed(2)+' m, ':'')+'boezem '+bz.toFixed(2)+' m'+(lake!=null?', lake '+lake.toFixed(2)+' m':'')+'. '+(gaugeOpen?'Tap to close the gauge.':'Tap to open the gauge.'));
@@ -313,4 +326,13 @@ function wallNormal(p, ux, uy){
   let nx=back?1:1, ny=back?-1:1; const k=Math.SQRT1_2; nx*=k; ny*=k;
   if (nx*ux+ny*uy<0){ nx=-nx; ny=-ny; }
   return [nx,ny];
+}
+
+// The legend card belongs to the Heights view or the Peil view; follows whichever is showing (also when the Peil view comes on by itself with a selected pump).
+let _lgPV=false, _lgH=null;
+function syncLegend(pv){
+  const lg=$('legend'); if (_lgH===null) _lgH=lg.innerHTML;
+  if (pv===_lgPV && (pv || viewMode!==1 || !lg.classList.contains('hide'))) return; _lgPV=pv;
+  if (pv){ lg.innerHTML='<div class="pl"><span><i class="w"></i>▼ too wet</span><span><i class="r"></i>right</span><span><i class="d"></i>▲ too dry</span></div>'; lg.classList.add('peil'); lg.classList.remove('hide'); lg.style.top=(stageEl.getBoundingClientRect().top+8)+'px'; }
+  else { lg.innerHTML=_lgH; lg.classList.remove('peil'); lg.style.top=''; lg.classList.toggle('hide', viewMode!==1); }
 }

@@ -117,6 +117,8 @@ function tick(){
     if (g.kind[i]!==0) continue;
     const d=g.depth[i], s=g.struct[i];
     if (g.polder[i] && g.dike[i]===0 && !g.canal[i]){
+      // subsidence pressure: drained land keeps sinking in proportion to how far it is held above the water, so a peil set once drifts too wet and has to be lowered again (more lift). Rain puddles (< 0.12 m) do not stop it.
+      if (g.sc.subs && g.sc.peil && d<0.12){ const gp=peilGap(i); if (gp>0.2) g.ground[i]-=SUBP*g.sc.subs*SUBS[g.soil[i]]*(gp-0.2); }
       if (d<0.03){
         if (g.ripe[i]<1){ g.ripe[i]=Math.min(1, g.ripe[i]+ripeStep*(g.soil[i]===1?0.8:1)); if (g.ripe[i]>=1 && !g.sold[i]){ g.sold[i]=1; g.money+=12; onLandSold(i); } }
         if (g.sc.peil){ const gp=peilGap(i); if (gp>0.8) g.ground[i]-=0.00006*SUBS[g.soil[i]]*(gp-0.8); }

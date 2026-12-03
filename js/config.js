@@ -6,6 +6,7 @@ const SAVE_V = 2;               // save format version (see save.js for migratio
 const DAY = 24;                 // ticks per game day (1 tick = 1 hour)
 const PEIL_OFF = -99;           // a pump with no peil set drains its basin as deep as it can
 const SUBS = [0.3, 1, 0.15];    // how fast drained land sinks, by soil (clay, peat, sand)
+const SUBP = 0.00014;           // subsidence pressure (sc.subs > 0): m per hour per m of drainage depth above 0.2 m, times SUBS and sc.subs
 const BZ_NORM = -0.4;           // boezem target level (m NAP)
 const SPEEDS = [0, 6, 20, 60];  // ticks per real second
 const MONTHS = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
@@ -58,7 +59,7 @@ const TICON = {
   look:'<circle cx="13" cy="13" r="7" fill="#f4ecd8" stroke="currentColor" stroke-width="2.2"/><path d="M18 18l7 7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
   dike:'<path d="M2 24 L10 12 H20 L28 24 Z" fill="#7d9a4a" stroke="currentColor" stroke-width="2"/><path d="M8 20l-2 2M12 15l-2 2M20 15l2 2M24 20l2 2" stroke="currentColor" stroke-width="1.6"/>',
   canal:'<path d="M2 11 Q8 7 15 11 T28 11" fill="none" stroke="#44707c" stroke-width="3"/><path d="M2 17 Q8 13 15 17 T28 17" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2 23 Q8 19 15 23 T28 23" fill="none" stroke="currentColor" stroke-width="1"/>',
-  road:'<path d="M5 29 C10 21 10.5 14.5 15 11.5 S22 8 25.5 1.5" fill="none" stroke="currentColor" stroke-width="8.5"/><path d="M5 29 C10 21 10.5 14.5 15 11.5 S22 8 25.5 1.5" fill="none" stroke="#d9c79a" stroke-width="5.3"/><path d="M5 29 C10 21 10.5 14.5 15 11.5 S22 8 25.5 1.5" fill="none" stroke="#26261f" stroke-width="1.4" stroke-dasharray="3.2 2.6"/>',
+  road:'<path d="M5 29 C10 21 10.5 14.5 15 11.5 S22 8 25.5 1.5" fill="none" stroke="currentColor" stroke-width="8.5"/><path d="M5 29 C10 21 10.5 14.5 15 11.5 S22 8 25.5 1.5" fill="none" stroke="#8b7a5c" stroke-width="5.3"/><path d="M5 29 C10 21 10.5 14.5 15 11.5 S22 8 25.5 1.5" fill="none" stroke="#f4ecd8" stroke-width="1.4" stroke-dasharray="3.2 2.6"/>',
   mill:'<path d="M11 28 L13 14 H17 L19 28 Z" fill="#5a4430" stroke="currentColor" stroke-width="1.6"/><path d="M15 12 L4 3 M15 12 L26 3 M15 12 L4 21 M15 12 L26 21" stroke="currentColor" stroke-width="2.2"/><circle cx="15" cy="12" r="2" fill="currentColor"/>',
   steam:'<path d="M3 27V15l7-6 7 6v12Z" fill="#9a4a32" stroke="currentColor" stroke-width="1.8"/><rect x="8.5" y="20" width="3.5" height="7" fill="currentColor"/><rect x="20" y="7" width="4.5" height="20" fill="#7a3424" stroke="currentColor" stroke-width="1.6"/><circle cx="23.5" cy="4" r="2.4" fill="#c9c2b0" stroke="currentColor" stroke-width="1.1"/><circle cx="27" cy="2.4" r="1.5" fill="#c9c2b0" stroke="currentColor" stroke-width=".9"/>',
   electric:'<path d="M4 27V13l11-8 11 8v14Z" fill="#e9dcc0" stroke="currentColor" stroke-width="1.8"/><path d="M16.5 11l-5 8h5l-3.5 7" fill="none" stroke="#2f6d8c" stroke-width="2.4" stroke-linejoin="round"/>',

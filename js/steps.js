@@ -9,11 +9,15 @@ function updateStep(){
   if (g.step>=st.length){ el.classList.add('hide'); pulseTool(null); return; }
   el.classList.remove('hide');
   $('stepK').textContent=(g.step+1)+' / '+st.length;
+  { const ini=initials(g.sc.sign), sl=$('stepSeal'); if (sl._t!==ini){ sl._t=ini; sl.textContent=ini; }
+    const dk=$('stepDots'), key=g.step+'/'+st.length; if (dk._k!==key){ dk._k=key; el.setAttribute('aria-label','Step '+(g.step+1)+' of '+st.length); dk.innerHTML=st.map((_,n)=>`<i class="${n<g.step?'d':n===g.step?'n':''}"></i>`).join(''); } }
   { const t=dtext(st[g.step].text); if ($('stepX')._t!==t){ $('stepX')._t=t; $('stepX').textContent=t; glossify($('stepX')); } }
   pulseTool(st[g.step].tool);
   if (st[g.step].focus && g.flags.focusShown!==g.step && cw>0){ const c=focusCells(); if (c.length){ g.flags.focusShown=g.step; showCells(c); } }
   if (adv){ el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'), 900); if (!REDUCED){ el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); } }
 }
+// First and last name initials, the Dutch way: "Cornelis Pieck, dijkgraaf" -> CP. A scenario without a signature gets P.
+function initials(sign){ const w=(sign||'').split(',')[0].trim().split(/\s+/).filter(Boolean); return w.length>1 ? (w[0][0]+w[w.length-1][0]).toUpperCase() : w.length ? w[0][0].toUpperCase() : 'P'; }
 // Point at the button the current step needs, until it is the active one.
 function pulseTool(id){
   for (const b of $('toolScroll').children) b.classList.toggle('pulse', !!id && b.dataset.t===id && tool!==id);

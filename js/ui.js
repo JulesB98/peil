@@ -13,7 +13,7 @@ function buildToolbar(){
   for (const t of TOOLS){ if (!G.sc.tools.includes(t.id) || t.id==='remove') continue;   // Remove, Undo and Redo live in the floating buttons
     const b=document.createElement('button'); b.className='tool'+(t.id===tool?' on':'')+(t.id==='dike'||t.id==='mill'||t.id==='farm'?' grp':''); b.dataset.t=t.id;   // grp = start of a group: shape the land | pumps | buildings
  b.setAttribute('aria-label', t.label);
-    b.innerHTML=svg(t.id)+`<span>${t.label}</span>`+(t.cost?`<span class="c">${t.cost}</span>`:'')+`<i class="key">${el.children.length+1}</i>`;
+    b.innerHTML=svg(t.id)+`<span class="lab"><span>${t.label}</span>`+(t.cost?`<span class="c">${t.cost}</span>`:'')+`</span><i class="key">${el.children.length+1}</i>`;
     b.onclick=()=>{ initAudio(); sfx('tap'); haptic(); selectTool(t.id); };
     el.appendChild(b); }
   $('bUndo').innerHTML=svg('undo'); $('bRedo').innerHTML=svg('redo'); $('bRemove').innerHTML=svg('remove');
@@ -31,9 +31,9 @@ let selMode=false, multi=new Set(), multiType='';
 function setInfo(html, err, actions){
   { const h=html.slice(0,22), el=$('info'); if (setInfo._h!==h){ setInfo._h=h; if (!REDUCED){ el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); } } }
   clearTimeout(infoTimer); infoKey=html; $('section').classList.add('hide');
-  $('infoX').innerHTML=dtext(html); glossify($('infoX')); $('info').classList.toggle('err', !!err); $('info').classList.toggle('multi', (actions||[]).length>1);
+  $('infoX').innerHTML=dtext(html); glossify($('infoX')); $('info').classList.toggle('err', !!err); $('info').classList.toggle('pumpsheet', html.startsWith('<div class="pump"')); $('info').classList.toggle('multi', (actions||[]).length>1);
   const a=$('infoA'); a.innerHTML='';
-  for (const act of (actions||[])){ const b=document.createElement('button'); b.textContent=act.label; b.onclick=act.fn; if (act.sec) b.classList.add('sec'); a.appendChild(b); }
+  for (const act of (actions||[])){ const b=document.createElement('button'); b.textContent=act.txt||act.label; if (act.txt) b.setAttribute('aria-label',act.label); b.onclick=act.fn; if (act.sec) b.classList.add('sec'); if (act.cls) b.className+=' '+act.cls; a.appendChild(b); }
 }
 function showToolHint(){ const t=TOOL[tool]; setInfo(`<b>${t.label}</b>${t.cost?' · '+t.cost:''} · ${t.hint}`); }
 function flashHint(msg){ setInfo(msg, true); sfx('error'); haptic('error'); infoTimer=setTimeout(showToolHint, 2800); }
@@ -42,24 +42,24 @@ function letter(text, alert, from){
   const sign = from===undefined ? (G&&G.sc.sign) : from;
   if (G){ G.log.push({t:G.tick, text, alert:!!alert, from:sign}); G.unread=(G.unread||0)+1; updateBadge(); }
   sfx('letter');
-  const el=document.createElement('button'); el.className='letter card in'+(alert?' alert':''); el.innerHTML=`${text}<small>${sign||'Peil'} · tap to open Letters</small>`; glossify(el);
+  const el=document.createElement('button'); el.className='letter card in'+(alert?' alert':''); el.innerHTML=`<span class="t">${text}</span><small>${sign||'Peil'} · tap to read the whole letter</small>`; glossify(el);
   el.onclick=()=>{ el.remove(); openLog(); }; const box=$('toast'); box.appendChild(el);
   requestAnimationFrame(()=>el.classList.remove('in'));
   while (box.children.length>1) box.firstChild.remove();           // one at a time; every letter is kept in the Letters panel
-  setTimeout(()=>{ el.style.opacity='0'; setTimeout(()=>el.remove(), 450); }, alert?11000:8000);
+  setTimeout(()=>{ el.style.opacity='0'; setTimeout(()=>el.remove(), 450); }, alert?8000:7000);
 }
 function onLandSold(i){ if (typeof addFloater==='function' && hash2(i,G.tick,1)<0.25) addFloater(i,'+ƒ12'); }
 
 /* ----- HUD ----- */
 function updateHud(){
-  const g=G; const m=$('money'); m.textContent=fmtMoney(g.money); m.classList.toggle('neg', g.money<0);
+  const g=G; sampleSubs(); const m=$('money'); m.textContent=fmtMoney(g.money); m.classList.toggle('neg', g.money<0);
   $('date').textContent=fmtDate(dateAt(g,g.tick));
   const chips=[];
   for (const s of goalState()){
-    if (s.storm){ chips.push(`<span class="chip ${s.ok?'done':''}">${s.ok?'✓ ':''}Storm ${s.ok?'survived':nextStormText()}</span>`); continue; }
-    const v = s.pct? Math.round(s.v*100)+'%' : s.v, tg = s.pct? Math.round(s.target*100)+'%' : s.target;
+    if (s.storm){ chips.push(`<span class="chip g ${s.ok?'done':''}"><span class="gl">${s.ok?'✓ ':''}Storm ${s.ok?'survived':nextStormText()}</span></span>`); continue; }
+    const v = s.pct? Math.round(s.v*100) : s.v, tg = s.pct? Math.round(s.target*100)+'%' : s.target;   // compact "75/75%" so every goal fits on a 390 px phone
     const p = clamp(s.v/s.target,0,1)*100;
-    chips.push(`<span class="chip ${s.ok?'done':s.fail?'bad':''}">${s.ok?'✓ ':''}${s.label} ${v} / ${tg}<span class="bar"><i style="width:${p}%"></i></span></span>`);
+    chips.push(`<span class="chip g ${s.ok?'done':s.fail?'bad':''}" aria-label="${s.label} ${v} of ${tg}">${goalIcon(s.k)}<span class="gl">${s.ok?'✓ ':''}${v}/${tg}</span><span class="bar"><i style="width:${p}%"></i></span></span>`);
   }
   if (g.sc.tutorial && g.m){ const p=Math.round(g.m.dry*100); chips.push(`<span class="chip ${g.m.dry>=0.9?'done':''}">Goal: lake dry ${p}% / 90%<span class="bar"><i style="width:${clamp(g.m.dry/0.9,0,1)*100}%"></i></span></span>`); }
   if (g.sc.sandbox){ chips.push(`<span class="chip">Dry ${Math.round(g.m.dry*100)}%</span>`); const ns=nextStormText(); if (ns) chips.push(`<span class="chip">Storm ${ns}</span>`); }
@@ -75,7 +75,15 @@ function updateHud(){
   $('bUndo').classList.toggle('dim', !undoStack.length); $('bRedo').classList.toggle('dim', !redoStack.length);
   if (selected>=0 && !gesture && !selMode) inspect(selected, true);
   drawGauge();
-  updateStep(); applyReveal();
+  updateStep(); applyReveal(); clearHist();
+}
+// the little picture in front of a goal tile
+function goalIcon(k){
+  const I={dry:'<path d="M16 3C16 3 6 14.5 6 20.5a10 10 0 0020 0C26 14.5 16 3 16 3Z" fill="#44707c" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M11 21a5 5 0 004 4" fill="none" stroke="#cfe3e6" stroke-width="2" stroke-linecap="round"/>',
+    crop:'<path d="M5 27C5 12 14 5 27 5c0 14-7 22-20 22" fill="#7d9a4a" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M6 26L19 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    farms:'<rect x="6" y="15" width="20" height="13" fill="#e4d3a8" stroke="currentColor" stroke-width="2"/><path d="M3 16L16 5L29 16Z" fill="#a33a24" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><rect x="13" y="20" width="6" height="8" fill="#6b4a2f" stroke="currentColor" stroke-width="1.6"/>',
+    pop:'<path d="M5 28V15L16 5l11 10v13Z" fill="#b55a3c" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><rect x="13" y="20" width="6" height="8" fill="currentColor"/>'};
+  I.keep=I.pop; const d=I[k]; return d?`<svg class="ci" viewBox="0 0 32 32" aria-hidden="true">${d}</svg>`:'';
 }
 function nextStormText(){
   const g=G; for (const st of g.sc.storms){ const t0=stormT0(st); if (g.tick<t0) { const d=Math.ceil((t0-g.tick)/DAY); return 'in '+d+'d'; } if (g.tick<=t0+st.dur) return 'now'; }
@@ -151,10 +159,10 @@ function inspect(i, quiet){
     const T=PUMP[s], st=g.pumpState[i], lift=pumpLift(i), a=sideName(g.pin[i]), b=sideName(g.pout[i]);
     const why=['pumping '+(g.pumpFlow[i]*24).toFixed(1)+' a day', 'idle: no water at its '+a+' side. Dig a canal up to it.', 'stuck: '+lift.toFixed(1)+' m is more than it can lift.', 'stopped: no road to town.', 'storm: sails furled.', '', 'no open sides.', 'holding barge water: your lock is set to keep '+DRAFT+' m in the canals.', 'resting: the basin is at its peil.'][st];
     warn = st===2 || st===3;
-    t=`<b>${T.name}</b> · ${a} → ${b} · lift ${Math.max(0,lift).toFixed(1)} of ${T.lift} m · ${why}`;
-    actions=[{label:'Reverse', fn:()=>reversePump(i)}];
-    if (g.sc.peil && g.kind[g.pin[i]]===0){ const lv=peilLevel(g.pin[i]), set=g.rLvl[g.region[g.pin[i]]]>-1e8; t+=` · peil ${set?fmtM(lv):'none: drains to the bed ('+fmtM(lv)+')'}`;
-      actions.push({label:'Peil −', fn:()=>{ nudgePeil(i,-1); inspect(i); }}, {label:'Peil +', fn:()=>{ nudgePeil(i,1); inspect(i); }}); }
+    const hasPeil = g.sc.peil && g.kind[g.pin[i]]===0, lv = hasPeil ? peilLevel(g.pin[i]) : 0, set = hasPeil && g.rLvl[g.region[g.pin[i]]]>-1e8;
+    t=pumpSheet(i, T, st, lift, a, b, why, hasPeil, lv, set);
+    actions=[{label:'Reverse', sec:1, fn:()=>reversePump(i)}];
+    if (hasPeil) actions.push({label:'Peil −', txt:'−', cls:'stepper minus', fn:()=>{ nudgePeil(i,-1); inspect(i); }}, {label:'Peil +', txt:'+', cls:'stepper plus', fn:()=>{ nudgePeil(i,1); inspect(i); }});
   } else if (s===S.LOCK){ const sd=lockSides(i); let reach=0; if (g.wPar) for (let j=0;j<g.N;j++) if (g.wPar[j]>=0) reach++;
     warn=!sd || !(g.wPar && sd && g.wPar[sd[0]]>=0);
     t=`<b>Lock</b> · ${warn?'no barge water at its polder side: needs '+DRAFT+' m':'barge water reaches '+reach+' cells'} · ${g.flags.holdPeil?'pumps keep '+DRAFT+' m in barge canals':'pumps drain as deep as they can'} · ${g.flags.lockPass||0} barges through`;
@@ -172,10 +180,36 @@ function inspect(i, quiet){
     const up = upgradeStretch(i); if (up){ selSet=up.set; actions=[up.act, ...up.extra]; t+=up.note; }
   }
   if (!actions.length || !actions[0].up) selSet=null;
-  const key=t+actions.map(a=>a.label).join(), isPump = k===0 && ((s>=1 && s<=3) || s===S.SLUICE || s===S.LOCK);
+  const isPump = k===0 && ((s>=1 && s<=3) || s===S.SLUICE || s===S.LOCK);
+  if (isPump) actions.push({label: secWanted()?'Hide side view':'Side view', fn:()=>{ SET.secOpen=!secWanted(); saveSettings(); inspect(i); }, sec:1});
+  if (isPump) actions.sort((x,y)=>(x.cls?1:0)-(y.cls?1:0));   // Reverse and Side view first, the big minus and plus last
+  const key=t+actions.map(a=>a.label).join();
   if (quiet && infoKey===key){ if (isPump) drawSection(i); return; }
   setInfo(t, warn, actions); infoKey=key;
   if (isPump) drawSection(i);
+  if (!quiet){ const tb=$('toast'); while (tb.firstChild) tb.firstChild.remove(); requestAnimationFrame(()=>keepVisible(i)); }   // one card at a time: a letter on the map steps aside when you inspect something (it stays in Letters)
+}
+// The pump as a little machine: a dial for the lift (red where it is at its limit), the peil on a plate, a line about sinking land.
+function pumpSheet(i, T, st, lift, a, b, why, hasPeil, lv, set){
+  const g=G, L=Math.max(0,lift), f=clamp(L/T.lift,0,1), lim=0.85, pt=(q,r)=>{ const th=Math.PI*(1-q); return [58+r*Math.cos(th), 62-r*Math.sin(th)]; };
+  const arc=(q0,q1)=>{ const A=pt(q0,46), B=pt(q1,46); return `M${A[0].toFixed(1)} ${A[1].toFixed(1)}A46 46 0 0 1 ${B[0].toFixed(1)} ${B[1].toFixed(1)}`; };
+  const nd=pt(f,40), over=lift>T.lift+1e-6;
+  const dial=`<div class="dial"><svg viewBox="0 0 116 72" role="img" aria-label="Lift ${L.toFixed(1)} of ${T.lift} metres${f>=lim?', at its limit':''}"><path d="${arc(0,1)}" fill="none" stroke="var(--rule)" stroke-width="12" stroke-linecap="round"/><path d="${arc(0,lim)}" fill="none" stroke="#7d9a4a" stroke-width="12" stroke-linecap="round"/><path d="${arc(lim+0.02,1)}" fill="none" stroke="#a33a24" stroke-width="12" stroke-linecap="round"/><path d="M58 62L${nd[0].toFixed(1)} ${nd[1].toFixed(1)}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/><circle cx="58" cy="62" r="6" fill="var(--ink)"/></svg><b>${L.toFixed(1)} / ${T.lift} m</b></div>`;
+  const plate = hasPeil ? `<div class="plate"><i>${set?'PEIL':'BED'}</i><b>${fmtM(lv)}</b></div>` : `<div class="plate"><i>${a.toUpperCase()} → ${b.toUpperCase()}</i><b>${(g.pumpFlow[i]*24).toFixed(1)} a day</b></div>`;
+  const status = st===0?['Pumping','']:st===8?['At peil','']:st===1?['Idle','idle']:st===2?['Stuck','bad']:st===3?['Stopped','bad']:st===4?['Storm','idle']:st===7?['Holding barge water','']:['Closed','idle'];
+  const sb = hasPeil ? subsTrend() : null;
+  const ft = sb ? `<div class="ft"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 4l4 6 4-6z" fill="var(--warn)"/></svg>Land sinks ${sb.cm.toFixed(sb.cm<10?1:0)} cm/mo<span>lower peil every ${sb.every} d</span></div>` : '';
+  const face = svg(['','mill','steam','electric'][g.struct[i]]||'mill');
+  return `<div class="pump"><div class="hd"><div class="face">${face}</div><div style="flex:1;min-width:0"><div class="nm">${T.name}</div><div class="st ${status[1]}">${status[0]}</div></div></div><div class="why">${a} → ${b} · ${why}</div><div class="mid">${dial}${plate}</div>${ft}</div>`;
+}
+// pan the map (never zoom) so the inspected cell sits in the free band between the step card and the dock; the card used to cover it
+function keepVisible(i){
+  if (!G || i<0 || typeof view==='undefined') return;
+  const sr=stageEl.getBoundingClientRect(), er=$('step').classList.contains('hide')?null:$('step').getBoundingClientRect(), dr=$('dock').getBoundingClientRect();
+  const top=(er?Math.max(0, er.bottom-sr.top):0)+16, bot=Math.max(top+60, dr.top-sr.top-16), C=G.C;
+  const x=view.ox+(i%C+.5)*view.cs, y=view.oy+(((i/C)|0)+.5)*view.cs;
+  if (x>=24 && x<=cw-72 && y>=top && y<=bot) return;
+  view.oy+= clamp(y,top,bot)-y; view.ox+= clamp(x,24,cw-72)-x; clampView(); frameDirty=true;
 }
 /* ----- cross-sections (Hollandse lucht): an engraved slice through a pump, sluice or lock -----
    The slice is laid out the way the map is: left in the drawing is left on the screen (for a pump on a vertical
@@ -221,7 +255,10 @@ function secPump(type, x, y, w, on){
   else s+=`<path d="M${x+2} ${y-w*.62} l-3.5 6 h3.5 l-2.5 5" fill="none" stroke="#2f6d8c" stroke-width="1.6"/>`;
   return s;
 }
+// the side view is a drawer: closed by default (it used to take a third of the screen), open by default in the lesson; the choice is remembered
+function secWanted(){ return SET.secOpen==null ? !!(G && G.sc.tutorial) : !!SET.secOpen; }
 function drawSection(p){
+  if (!secWanted()){ $('section').classList.add('hide'); return; }
   if (G.struct[p]===S.SLUICE || G.struct[p]===S.LOCK) return drawGateSection(p);
   const g=G, a=g.pin[p], b=g.pout[p], el=$('section');
   if (a<0 || b<0){ el.classList.add('hide'); return; }
@@ -313,3 +350,23 @@ function skipAhead(){
   toast_days(Math.round(n/DAY));
 }
 function toast_days(d){ setInfo('Skipped '+d+' days. The clock is paused. Check the dikes before the storm.'); }
+
+// The undo/redo/remove cluster rides on top of the dock; when a tall dock lifts it into the zoom column's rows it steps left of the column instead of sitting on its buttons.
+function clearHist(){
+  const h=$('hist'), z=$('zoom'); if (!h || !z || z.classList.contains('rvh')) return;
+  h.style.marginRight=''; const a=h.getBoundingClientRect(), b=z.getBoundingClientRect();
+  if (a.width && b.width && a.top<b.bottom+4 && a.bottom>b.top-4) h.style.marginRight=(b.width+8)+'px';
+}
+
+// Subsidence trend, for the pump card and the peilschaal. Sampled once a game day from the mean ground height of settled polder land (nothing added to G).
+let _sub={g:null,t:-1,mean:0,rate:0};
+function sampleSubs(){
+  const g=G; if (!g.sc.subs || !g.sc.peil) return; if (_sub.g!==g) _sub={g,t:-1,mean:0,rate:0};
+  if (_sub.t>=0 && g.tick-_sub.t<24) return;
+  let sum=0, n=0; for (let i=0;i<g.N;i++){ if (g.polder[i] && g.kind[i]===0 && !g.dike[i] && !g.canal[i] && g.region[i]>=0 && g.rLvl[g.region[i]]>-1e8){ sum+=g.ground[i]; n++; } }
+  if (!n){ _sub.t=g.tick; return; }
+  const mean=sum/n; if (_sub.t>=0){ const days=(g.tick-_sub.t)/24, inst=Math.max(0,(_sub.mean-mean)/days); _sub.rate=_sub.rate*0.93+inst*0.07; }
+  _sub.t=g.tick; _sub.mean=mean;
+}
+// metres per month the settled land sinks, and the days between 0.25 m peil steps it calls for; null while it is not sinking noticeably
+function subsTrend(){ const g=G; if (!g.sc.subs || !g.sc.peil || _sub.g!==g) return null; const cm=_sub.rate*30*100; if (cm<0.5) return null; return { cm, every: Math.round(0.25/_sub.rate/5)*5 || 5 }; }

@@ -32,7 +32,8 @@ $('bRedo').onclick=()=>{ initAudio(); redo(); };
 $('bRemove').onclick=()=>{ initAudio(); sfx('tap'); haptic(); selectTool(tool==='remove'?'look':'remove'); };
 $('zIn').onclick=()=>zoomAt(cw/2,ch/2,1.5); $('zOut').onclick=()=>zoomAt(cw/2,ch/2,1/1.5);
 $('zFit').onclick=()=>{ if (Math.abs(view.cs-view.fit)<0.01) homeView(); else wholeView(); };
-$('zView').onclick=()=>{ viewMode=1-viewMode; $('zView').classList.toggle('on', viewMode===1); $('legend').classList.toggle('hide', viewMode!==1); markDirty(); };
+$('zView').onclick=()=>{ const cyc = G && G.sc.peil ? [[0,0],[1,0],[0,1]] : [[0,0],[1,0]]; let k=cyc.findIndex(c=>c[0]===viewMode && c[1]===peilView); k=(k+1)%cyc.length; [viewMode,peilView]=cyc[k];
+  $('zView').classList.toggle('on', viewMode===1 || peilView===1); $('zView').setAttribute('aria-label', viewMode===1?'Heights view': peilView?'Peil view':'Normal view'); syncLegend(false); markDirty(); };
 
 // desktop: keyboard shortcuts (1-9 tools, Space play, Z undo, Y redo, X remove, + - zoom, F fit, Esc look)
 const hid=id=>$(id).classList.contains('rvh');   // controls the first lesson has not revealed yet do not answer their shortcut either
@@ -64,7 +65,9 @@ if (!SET.mode && IS_TOUCH){ SET.mode='phone'; saveSettings(); }
 applyMode();
 
 // keep the canvas in step with its box, whatever makes the box change
-if (window.ResizeObserver) new ResizeObserver(resize).observe(stageEl);
+if (window.ResizeObserver) new ResizeObserver(()=>{ resize(); clearHist(); }).observe(stageEl);
+// Cards in the dock come and go (info, letters, side view): re-check the undo cluster after each change, once per frame.
+if (window.MutationObserver){ let q=0; new MutationObserver(()=>{ if (!q){ q=1; requestAnimationFrame(()=>{ q=0; clearHist(); }); } }).observe($('dock'), {childList:true, subtree:true, attributes:true, attributeFilter:['class']}); }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', ()=>setTimeout(resize, 250));
 if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);

@@ -98,7 +98,7 @@ function startScenario(id, cont){
   G=g; setWeather(G.tick); rebuild(); closeModal();
   ptrs.clear(); gesture=null; pops.length=0; floaters.length=0;
   $('menu').classList.add('hide'); $('log').classList.add('hide'); $('scName').textContent=sc.name; $('toast').innerHTML='';
-  if (selMode) endMulti(); tool='look'; selected=-1; viewMode=0; $('zView').classList.remove('on'); $('legend').classList.add('hide');
+  if (selMode) endMulti(); tool='look'; selected=-1; viewMode=0; peilView=0; $('zView').classList.remove('on'); $('legend').classList.add('hide'); $('legend').classList.remove('peil');
   buildToolbar(); setSpeed(0); showToolHint();
   cw=0; resize(); homeView();
   undoStack.length=0; redoStack.length=0; updateBadge();
